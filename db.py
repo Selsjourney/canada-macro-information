@@ -1,6 +1,7 @@
+import os
 import sqlite3
 
-DB_PATH = "macro.db"
+DB_PATH = os.getenv("MACRO_DB_PATH", "macro.db")
 
 
 def get_connection():

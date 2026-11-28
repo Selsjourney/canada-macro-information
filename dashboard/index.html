@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Canada Macro Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f6f7f9; color: #1d2433; }
+    header { padding: 24px 32px; background: #1d2433; color: #fff; }
+    header h1 { margin: 0; font-size: 22px; }
+    header p { margin: 4px 0 0; opacity: 0.75; font-size: 14px; }
+    #status { padding: 12px 32px 0; color: #b42318; }
+    main { padding: 24px 32px; display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; }
+    .card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+    .card h2 { font-size: 15px; margin: 0 0 4px; }
+    .latest { font-size: 24px; font-weight: 600; margin: 0 0 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Canada Macro Dashboard</h1>
+    <p>Bank of Canada and Statistics Canada data, refreshed daily</p>
+  </header>
+  <p id="status"></p>
+  <main>
+    <section class="card">
+      <h2>USD/CAD exchange rate</h2>
+      <p class="latest" id="fx-latest"></p>
+      <canvas id="fx"></canvas>
+    </section>
+    <section class="card">
+      <h2>Overnight rate</h2>
+      <p class="latest" id="rate-latest"></p>
+      <canvas id="rate"></canvas>
+    </section>
+    <section class="card">
+      <h2>Government bond yields (2-year and 10-year)</h2>
+      <p class="latest" id="yield-latest"></p>
+      <canvas id="yields"></canvas>
+    </section>
+    <section class="card">
+      <h2>CPI inflation, year over year</h2>
+      <p class="latest" id="cpi-latest"></p>
+      <canvas id="cpi"></canvas>
+    </section>
+  </main>
+
+  <script>
+    const DATA_URL = "https://macro-refresh-flex26.azurewebsites.net/api/macro";
+
+    function latest(series, suffix = "") {
+      const last = series[series.length - 1];
+      return last ? `${last.value.toFixed(2)}${suffix} (${last.date})` : "no data";
+    }
+
+    function alignSeries(seriesList) {
+      const dates = [...new Set(seriesList.flatMap(s => s.map(p => p.date)))].sort();
+      const values = seriesList.map(s => {
+        const byDate = new Map(s.map(p => [p.date, p.value]));
+        return dates.map(d => byDate.get(d) ?? null);
+      });
+      return { labels: dates, values };
+    }
+
+    function lineChart(id, labels, datasets) {
+      return new Chart(document.getElementById(id), {
+        type: "line",
+        data: {
+          labels,
+          datasets: datasets.map(d => ({
+            label: d.label,
+            data: d.values,
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.2,
+            spanGaps: true,
+          })),
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: datasets.length > 1 } },
+        },
+      });
+    }
+
+    async function load() {
+      try {
+        const res = await fetch(DATA_URL);
+        if (!res.ok) throw new Error(`Data request failed: HTTP ${res.status}`);
+        const d = await res.json();
+
+        const fx = d.FXUSDCAD;
+        lineChart("fx", fx.map(p => p.date), [{ label: "USD/CAD", values: fx.map(p => p.value) }]);
+        document.getElementById("fx-latest").textContent = latest(fx);
+
+        const rate = d.V39079;
+        lineChart("rate", rate.map(p => p.date), [{ label: "Overnight rate (%)", values: rate.map(p => p.value) }]);
+        document.getElementById("rate-latest").textContent = latest(rate, "%");
+
+        const y2 = d["BD.CDN.2YR.DQ.YLD"];
+        const y10 = d["BD.CDN.10YR.DQ.YLD"];
+        const yields = alignSeries([y2, y10]);
+        lineChart("yields", yields.labels, [
+          { label: "2-year (%)", values: yields.values[0] },
+          { label: "10-year (%)", values: yields.values[1] },
+        ]);
+        document.getElementById("yield-latest").textContent = `10-year: ${latest(y10, "%")}`;
+
+        const cpi = d.CPI_YOY;
+        lineChart("cpi", cpi.map(p => p.date), [{ label: "CPI, year over year (%)", values: cpi.map(p => p.value) }]);
+        document.getElementById("cpi-latest").textContent = latest(cpi, "%");
+      } catch (err) {
+        document.getElementById("status").textContent = err.message;
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>
