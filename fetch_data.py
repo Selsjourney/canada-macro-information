@@ -40,6 +40,7 @@ def fetch_statcan(vector_id, latest_n):
 
 
 def calc_yoy(rows):
+    rows = sorted(rows, key=lambda row: row[0])
     results = []
     for i in range(12, len(rows)):
         date, current = rows[i]
