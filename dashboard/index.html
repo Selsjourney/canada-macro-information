@@ -6,52 +6,187 @@
   <title>Canada Macro Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 0; background: #f6f7f9; color: #1d2433; }
-    header { padding: 24px 32px; background: #1d2433; color: #fff; }
-    header h1 { margin: 0; font-size: 22px; }
-    header p { margin: 4px 0 0; opacity: 0.75; font-size: 14px; }
-    #status { padding: 12px 32px 0; color: #b42318; }
-    main { padding: 24px 32px; display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; }
-    .card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
-    .card h2 { font-size: 15px; margin: 0 0 4px; }
-    .latest { font-size: 24px; font-weight: 600; margin: 0 0 12px; }
+    :root {
+      --ink: #e5e7eb;
+      --muted: #9ca3af;
+      --line: rgba(148, 163, 184, 0.15);
+      --surface: #111827;
+      --page: #0b0f19;
+      --up: #4ade80;
+      --down: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--page);
+      color: var(--ink);
+    }
+    .bg-video {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      z-index: -3;
+      pointer-events: none;
+    }
+    .bg-shade {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background: linear-gradient(180deg, rgba(11, 15, 25, 0.25), rgba(11, 15, 25, 0.5));
+      pointer-events: none;
+    }
+    .haze {
+      position: fixed;
+      inset: -10%;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 30% 40%, rgba(125, 211, 252, 0.22), transparent 45%),
+        radial-gradient(circle at 70% 70%, rgba(253, 186, 116, 0.18), transparent 50%);
+      animation: haze 14s ease-in-out infinite alternate;
+    }
+    @keyframes haze {
+      to { transform: translate(4vw, -3vh) scale(1.08); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .haze { animation: none; }
+    }
+    header {
+      background: linear-gradient(135deg, rgba(17, 24, 39, 0.92), rgba(31, 41, 55, 0.88));
+      color: #fff;
+      padding: 36px 40px 56px;
+    }
+    header h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+    header p { margin: 6px 0 0; color: #cbd5e1; font-size: 14px; max-width: 640px; }
+    .meta { margin-top: 14px; font-size: 13px; color: #94a3b8; }
+    main {
+      max-width: 1200px;
+      margin: 28px auto 0;
+      padding: 0 24px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 20px;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(245, 158, 11, 0.25);
+      border-radius: 16px;
+      padding: 20px 22px 18px;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.15);
+    }
+    .card h2 {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      margin: 0;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .value { font-size: 32px; font-weight: 700; margin: 8px 0 0; }
+    .value small { font-size: 15px; font-weight: 500; color: var(--muted); margin-left: 6px; }
+    .change { font-size: 13px; font-weight: 600; margin: 4px 0 0; min-height: 18px; }
+    .up { color: var(--up); }
+    .down { color: var(--down); }
+    .flat { color: var(--muted); }
+    .chart-wrap { position: relative; height: 240px; margin-top: 12px; }
+    #status { max-width: 1200px; margin: 24px auto 0; padding: 0 24px; color: #fecaca; }
+    footer {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px 24px 40px;
+      color: #cbd5e1;
+      font-size: 12px;
+    }
+    @media (max-width: 560px) {
+      header { padding: 28px 22px 48px; }
+      main { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
+  <video class="bg-video" autoplay muted loop playsinline poster="ny-poster.jpg" aria-hidden="true">
+    <source src="ny-skyline.mp4" type="video/mp4">
+  </video>
+  <div class="bg-shade" aria-hidden="true"></div>
+  <div class="haze" aria-hidden="true"></div>
+
   <header>
     <h1>Canada Macro Dashboard</h1>
-    <p>Bank of Canada and Statistics Canada data, refreshed daily</p>
+    <p>Exchange rate, interest rates, bond yields and inflation, from the Bank of Canada and Statistics Canada.</p>
+    <div class="meta" id="updated"></div>
   </header>
+
   <p id="status"></p>
+
   <main>
     <section class="card">
       <h2>USD/CAD exchange rate</h2>
-      <p class="latest" id="fx-latest"></p>
-      <canvas id="fx"></canvas>
+      <p class="value" id="fx-value"></p>
+      <p class="change" id="fx-change"></p>
+      <div class="chart-wrap"><canvas id="fx"></canvas></div>
     </section>
+
     <section class="card">
       <h2>Overnight rate</h2>
-      <p class="latest" id="rate-latest"></p>
-      <canvas id="rate"></canvas>
+      <p class="value" id="rate-value"></p>
+      <p class="change" id="rate-change"></p>
+      <div class="chart-wrap"><canvas id="rate"></canvas></div>
     </section>
+
     <section class="card">
-      <h2>Government bond yields (2-year and 10-year)</h2>
-      <p class="latest" id="yield-latest"></p>
-      <canvas id="yields"></canvas>
+      <h2>Government bond yields</h2>
+      <p class="value" id="yield-value"></p>
+      <p class="change" id="yield-change"></p>
+      <div class="chart-wrap"><canvas id="yields"></canvas></div>
     </section>
+
     <section class="card">
       <h2>CPI inflation, year over year</h2>
-      <p class="latest" id="cpi-latest"></p>
-      <canvas id="cpi"></canvas>
+      <p class="value" id="cpi-value"></p>
+      <p class="change" id="cpi-change"></p>
+      <div class="chart-wrap"><canvas id="cpi"></canvas></div>
     </section>
   </main>
 
+  <footer>
+    Data refreshes daily at 06:00 UTC. Sources: Bank of Canada Valet API and Statistics Canada.
+  </footer>
+
   <script>
     const DATA_URL = "https://macro-refresh-flex26.azurewebsites.net/api/macro";
+    const SKY = "#f59e0b";
+    const ORANGE = "#60a5fa";
 
-    function latest(series, suffix = "") {
+    const bgVideo = document.querySelector(".bg-video");
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      bgVideo.removeAttribute("autoplay");
+      bgVideo.pause();
+    }
+
+    Chart.defaults.font.family = "Inter, system-ui, -apple-system, sans-serif";
+    Chart.defaults.color = "#9ca3af";
+    Chart.defaults.borderColor = "rgba(148, 163, 184, 0.15)";
+
+    function headline(series, valueId, changeId, unit, digits) {
       const last = series[series.length - 1];
-      return last ? `${last.value.toFixed(2)}${suffix} (${last.date})` : "no data";
+      const prev = series[series.length - 2];
+      document.getElementById(valueId).innerHTML =
+        `${last.value.toFixed(digits)}<small>${unit}</small>`;
+
+      const el = document.getElementById(changeId);
+      if (!prev) {
+        el.textContent = "";
+        return;
+      }
+      const diff = last.value - prev.value;
+      const sign = diff > 0 ? "+" : "";
+      el.className = `change ${diff > 0 ? "up" : diff < 0 ? "down" : "flat"}`;
+      el.textContent = `${sign}${diff.toFixed(digits)} since ${prev.date}`;
     }
 
     function alignSeries(seriesList) {
@@ -63,7 +198,9 @@
       return { labels: dates, values };
     }
 
-    function lineChart(id, labels, datasets) {
+    function lineChart(id, labels, datasets, unit, digits) {
+      const single = datasets.length === 1;
+      const perPoint = 1800 / Math.max(labels.length, 1);
       return new Chart(document.getElementById(id), {
         type: "line",
         data: {
@@ -71,15 +208,65 @@
           datasets: datasets.map(d => ({
             label: d.label,
             data: d.values,
+            borderColor: d.color,
+            backgroundColor: single ? d.color + "1f" : d.color,
+            fill: single,
             borderWidth: 2,
             pointRadius: 0,
-            tension: 0.2,
+            pointHoverRadius: 4,
+            tension: 0.25,
             spanGaps: true,
           })),
         },
         options: {
           responsive: true,
-          plugins: { legend: { display: datasets.length > 1 } },
+          maintainAspectRatio: false,
+          animation: {
+            x: {
+              type: "number",
+              easing: "linear",
+              duration: perPoint,
+              from: NaN,
+              delay(ctx) {
+                if (ctx.type !== "data" || ctx.xStarted) return 0;
+                ctx.xStarted = true;
+                return ctx.index * perPoint;
+              },
+            },
+            y: {
+              type: "number",
+              easing: "linear",
+              duration: perPoint,
+              from: (ctx) => ctx.index === 0
+                ? ctx.chart.scales.y.bottom
+                : ctx.chart.getDatasetMeta(ctx.datasetIndex).data[ctx.index - 1].getProps(["y"], true).y,
+              delay(ctx) {
+                if (ctx.type !== "data" || ctx.yStarted) return 0;
+                ctx.yStarted = true;
+                return ctx.index * perPoint;
+              },
+            },
+          },
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: {
+              display: !single,
+              position: "top",
+              align: "end",
+              labels: { boxWidth: 10, usePointStyle: true, pointStyle: "circle" },
+            },
+            tooltip: {
+              backgroundColor: "#0f172a",
+              padding: 10,
+              callbacks: {
+                label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y == null ? "no data" : ctx.parsed.y.toFixed(digits) + unit}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } },
+            y: { ticks: { callback: v => v + unit } },
+          },
         },
       });
     }
@@ -91,25 +278,28 @@
         const d = await res.json();
 
         const fx = d.FXUSDCAD;
-        lineChart("fx", fx.map(p => p.date), [{ label: "USD/CAD", values: fx.map(p => p.value) }]);
-        document.getElementById("fx-latest").textContent = latest(fx);
+        headline(fx, "fx-value", "fx-change", " CAD per USD", 4);
+        lineChart("fx", fx.map(p => p.date), [{ label: "USD/CAD", values: fx.map(p => p.value), color: SKY }], "", 4);
 
         const rate = d.V39079;
-        lineChart("rate", rate.map(p => p.date), [{ label: "Overnight rate (%)", values: rate.map(p => p.value) }]);
-        document.getElementById("rate-latest").textContent = latest(rate, "%");
+        headline(rate, "rate-value", "rate-change", "%", 2);
+        lineChart("rate", rate.map(p => p.date), [{ label: "Overnight rate", values: rate.map(p => p.value), color: SKY }], "%", 2);
 
         const y2 = d["BD.CDN.2YR.DQ.YLD"];
         const y10 = d["BD.CDN.10YR.DQ.YLD"];
         const yields = alignSeries([y2, y10]);
+        headline(y10, "yield-value", "yield-change", "%", 2);
         lineChart("yields", yields.labels, [
-          { label: "2-year (%)", values: yields.values[0] },
-          { label: "10-year (%)", values: yields.values[1] },
-        ]);
-        document.getElementById("yield-latest").textContent = `10-year: ${latest(y10, "%")}`;
+          { label: "2 year", values: yields.values[0], color: SKY },
+          { label: "10 year", values: yields.values[1], color: ORANGE },
+        ], "%", 2);
 
         const cpi = d.CPI_YOY;
-        lineChart("cpi", cpi.map(p => p.date), [{ label: "CPI, year over year (%)", values: cpi.map(p => p.value) }]);
-        document.getElementById("cpi-latest").textContent = latest(cpi, "%");
+        headline(cpi, "cpi-value", "cpi-change", "%", 1);
+        lineChart("cpi", cpi.map(p => p.date), [{ label: "CPI, year over year", values: cpi.map(p => p.value), color: SKY }], "%", 1);
+
+        const latest = fx.length ? fx[fx.length - 1].date : "unknown";
+        document.getElementById("updated").textContent = `Latest daily observation: ${latest}`;
       } catch (err) {
         document.getElementById("status").textContent = err.message;
       }
